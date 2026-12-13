@@ -1,0 +1,30 @@
+# Operating System files
+.DS_Store
+Thumbs.db
+
+# IDE and Editor settings
+.vscode/
+.idea/
+*.swp
+
+# Environment variables & secrets (Crucial for security)
+.env
+.env.local
+*.pem
+
+# Dependencies & Build outputs
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+
+# Logs & Temporary files
+*.log
+npm-debug.log*
+temp/
+tmp/
+
+# Exceptions (Use '!' to un-ignore a specific file)
+!important.log
+

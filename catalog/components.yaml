@@ -1,0 +1,138 @@
+# Components deployed across Modern Kubernetes (k8s-prod-01) and Legacy OpenShift (ocp-legacy-prod)
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: order-service
+  description: Core order management microservice
+  annotations:
+    gitlab.com/project-slug: commerce/order-service
+    backstage.io/kubernetes-id: order-service
+spec:
+  type: service
+  lifecycle: production
+  owner: team-checkout
+  system: checkout-system
+  providesApis:
+    - order-rest-api
+    - order-events-asyncapi
+  dependsOn:
+    - resource:orders-postgres-db
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: storefront-bff
+  description: Backend-for-Frontend serving web & mobile checkout UI
+  annotations:
+    gitlab.com/project-slug: commerce/storefront-bff
+    backstage.io/kubernetes-id: storefront-bff
+spec:
+  type: service
+  lifecycle: production
+  owner: team-web
+  system: checkout-system
+  consumesApis:
+    - order-rest-api
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: inventory-worker
+  description: Reserves warehouse stock when OrderCreated arrives on Kafka
+  annotations:
+    gitlab.com/project-slug: logistics/inventory-worker
+    backstage.io/kubernetes-id: inventory-worker
+spec:
+  type: service
+  lifecycle: production
+  owner: team-supply
+  system: logistics-system
+  consumesApis:
+    - order-events-asyncapi
+  providesApis:
+    - inventory-events-asyncapi
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: shipping-notifier
+  description: Dispatches carrier webhooks and customer SMS once stock is reserved
+  annotations:
+    gitlab.com/project-slug: logistics/shipping-notifier
+    backstage.io/kubernetes-id: shipping-notifier
+spec:
+  type: service
+  lifecycle: production
+  owner: team-comms
+  system: logistics-system
+  consumesApis:
+    - inventory-events-asyncapi
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payment-adapter
+  description: Legacy payment settlement worker bridging modern orders to enterprise finance
+  annotations:
+    gitlab.com/project-slug: legacy-fin/payment-adapter
+    backstage.io/kubernetes-id: payment-adapter
+spec:
+  type: service
+  lifecycle: production
+  owner: team-billing
+  system: billing-system
+  consumesApis:
+    - order-rest-api
+    - order-events-asyncapi
+  dependsOn:
+    - resource:shared-billing-oracle-db
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: invoice-generator
+  description: Generates PDF VAT invoices from order events and shared billing Oracle tables
+  annotations:
+    gitlab.com/project-slug: legacy-fin/invoice-generator
+    backstage.io/kubernetes-id: invoice-generator
+spec:
+  type: service
+  lifecycle: production
+  owner: team-billing
+  system: billing-system
+  consumesApis:
+    - order-events-asyncapi
+  dependsOn:
+    - resource:shared-billing-oracle-db
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: sap-erp-bridge
+  description: Synchronizes settled payments into SAP FI ledger via internal OpenShift Route
+  annotations:
+    gitlab.com/project-slug: erp/sap-erp-bridge
+    backstage.io/kubernetes-id: sap-erp-bridge
+spec:
+  type: service
+  lifecycle: production
+  owner: team-erp
+  system: erp-system
+  dependsOn:
+    - component:payment-adapter
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tax-audit-batch
+  description: Nightly statutory tax reconciliation job reading from SAP ERP bridge
+  annotations:
+    gitlab.com/project-slug: erp/tax-audit-batch
+    backstage.io/kubernetes-id: tax-audit-batch
+spec:
+  type: service
+  lifecycle: production
+  owner: team-compliance
+  system: erp-system
+  dependsOn:
+    - component:sap-erp-bridge

@@ -1,0 +1,131 @@
+services:
+  # 1. Lean Self-Hosted Git Server (Gitea with SQLite, hosting all 9 real Git repos & PRs)
+  git-server:
+    image: gitea/gitea:1.22-rootless
+    container_name: poc-git-server
+    ports:
+      - "3001:3000"
+    environment:
+      - GITEA__database__DB_TYPE=sqlite3
+      - GITEA__server__ROOT_URL=http://localhost:3001/
+      - GITEA__server__HTTP_PORT=3000
+      - GITEA__security__INSTALL_LOCK=true
+      - GITEA__security__SECRET_KEY=backstage-poc-secret-key-987654
+      - GITEA__service__DISABLE_REGISTRATION=false
+      - GITEA__webhook__ALLOWED_HOST_LIST=*
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        /usr/local/bin/docker-entrypoint.sh &
+        GITEA_PID=$$!
+        until wget -qO- http://127.0.0.1:3000/api/v1/version >/dev/null 2>&1; do sleep 1; done
+        gitea admin user create --admin --username demo-admin --password backstage123 --email admin@company.internal --must-change-password=false >/dev/null 2>&1 || true
+        touch /tmp/admin-ready
+        wait $$GITEA_PID
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "test -f /tmp/admin-ready && wget -qO- http://127.0.0.1:3000/api/v1/version >/dev/null"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # 2. Phase 1 Seeder: Commits all 9 Git repositories & catalog-info.yaml files before Backstage starts
+  git-repo-seeder:
+    image: node:24-alpine
+    container_name: poc-git-repo-seeder
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace:ro
+    environment:
+      - GIT_INTERNAL_URL=http://git-server:3000
+      - GIT_ADMIN_USER=demo-admin
+      - GIT_ADMIN_PASS=backstage123
+    command: ["node", "--no-warnings", "src/seed-git-server.ts", "--phase=repos"]
+    depends_on:
+      git-server:
+        condition: service_healthy
+
+  # 3. Live 8-Microservice Herd (:8090) + Multi-Cluster K8s & Legacy OpenShift API Stub (:8443)
+  service-herd:
+    image: node:24-alpine
+    container_name: poc-service-herd
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace:ro
+    ports:
+      - "8090:8090"
+      - "8443:8443"
+    command: ["node", "--no-warnings", "src/service-herd.ts"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # 4. Real Backstage Instance (RHDH 1.9 on In-Memory SQLite, ingesting catalog-info.yaml from git-server!)
+  backstage:
+    image: quay.io/rhdh-community/rhdh:1.9
+    container_name: poc-backstage
+    ports:
+      - "7007:7007"
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - ./backstage/app-config.local.yaml:/opt/app-root/src/app-config.local.yaml:ro
+    command: ["--config", "/opt/app-root/src/app-config.local.yaml"]
+    depends_on:
+      git-repo-seeder:
+        condition: service_completed_successfully
+      service-herd:
+        condition: service_healthy
+
+  # 5. Live PR/MR Webhook Blast-Radius Bot & Command Center (:7070)
+  blast-radius-bot:
+    image: node:24-alpine
+    container_name: poc-blast-radius-bot
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace:ro
+    ports:
+      - "7070:7070"
+    environment:
+      - PORT=7070
+      - BACKSTAGE_BASE_URL=http://localhost:7007
+      - BACKSTAGE_INTERNAL_URL=http://backstage:7007
+      - CLUSTER_API_INTERNAL_URL=http://service-herd:8443
+      - HERD_INTERNAL_URL=http://service-herd:8090
+      - GIT_INTERNAL_URL=http://git-server:3000
+      - GIT_PUBLIC_URL=http://localhost:3001
+      - GIT_ADMIN_USER=demo-admin
+      - GIT_ADMIN_PASS=backstage123
+    command: ["node", "--no-warnings", "src/git-webhook-bot.ts"]
+    depends_on:
+      git-server:
+        condition: service_healthy
+      service-herd:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7070/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # 6. Phase 2 Seeder: Attaches PR webhooks & opens 3 real Pull Requests once Backstage has ingested Git repos
+  git-pr-seeder:
+    image: node:24-alpine
+    container_name: poc-git-pr-seeder
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace:ro
+    environment:
+      - GIT_INTERNAL_URL=http://git-server:3000
+      - BACKSTAGE_INTERNAL_URL=http://backstage:7007
+      - BOT_WEBHOOK_URL=http://blast-radius-bot:7070/api/webhooks/gitea
+      - GIT_ADMIN_USER=demo-admin
+      - GIT_ADMIN_PASS=backstage123
+    command: ["node", "--no-warnings", "src/seed-git-server.ts", "--phase=prs"]
+    depends_on:
+      backstage:
+        condition: service_started
+      blast-radius-bot:
+        condition: service_healthy

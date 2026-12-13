@@ -1,0 +1,36 @@
+# Backstage System & Domain definitions
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: checkout-system
+  description: Customer-facing e-commerce checkout and order lifecycle
+spec:
+  owner: team-checkout
+  domain: commerce
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: billing-system
+  description: Payment capture, invoicing, and financial reconciliation (Legacy OpenShift)
+spec:
+  owner: team-billing
+  domain: finance
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: logistics-system
+  description: Warehouse inventory reservation and shipment notifications
+spec:
+  owner: team-supply
+  domain: operations
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: erp-system
+  description: Enterprise SAP ledger and statutory tax batch synchronization
+spec:
+  owner: team-erp
+  domain: finance

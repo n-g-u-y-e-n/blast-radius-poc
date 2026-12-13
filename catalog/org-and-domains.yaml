@@ -1,0 +1,87 @@
+# Backstage Domains & Organizational Teams (Groups) so every owner & domain resolves cleanly in real Backstage UI
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: commerce
+  description: Customer-facing digital storefront and order management domain
+spec:
+  owner: team-checkout
+---
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: finance
+  description: Billing, payments, ERP ledger, and statutory tax compliance domain
+spec:
+  owner: team-billing
+---
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: operations
+  description: Warehouse fulfillment, inventory, and carrier logistics domain
+spec:
+  owner: team-supply
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-checkout
+  description: Owns core order-service and checkout workflows (Modern K8s)
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-web
+  description: Owns storefront-bff and web/mobile checkout experience (Modern K8s)
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-supply
+  description: Owns warehouse inventory reservation workers (Modern K8s)
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-comms
+  description: Owns customer notifications and carrier webhooks (Modern K8s)
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-billing
+  description: Owns payment-adapter, invoice-generator, and shared Oracle DB (Legacy OpenShift)
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-erp
+  description: Owns SAP FI ledger integration on Legacy OpenShift 3.11
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-compliance
+  description: Owns nightly tax reconciliation batch jobs on Legacy OpenShift 3.11
+spec:
+  type: team
+  children: []

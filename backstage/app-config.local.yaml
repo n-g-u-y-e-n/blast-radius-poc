@@ -1,0 +1,68 @@
+app:
+  title: Backstage Service Graph & Domino Blast-Radius PoC
+  baseUrl: http://localhost:7007
+
+organization:
+  name: Hybrid K8s & Legacy OpenShift Engineering
+
+backend:
+  baseUrl: http://localhost:7007
+  listen:
+    port: 7007
+    host: 0.0.0.0
+  cors:
+    origin: http://localhost:7007
+    methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
+    credentials: true
+  # In-memory SQLite database (ephemeral, zero external Postgres needed)
+  database:
+    client: better-sqlite3
+    connection: ':memory:'
+  # Allow Backstage UrlReader to ingest catalog-info.yaml directly from our self-hosted Git server!
+  reading:
+    allow:
+      - host: 'git-server:3000'
+      - host: 'service-herd:8443'
+  # Allow the Git Webhook Blast-Radius Bot to query /api/catalog/entities over Docker network
+  auth:
+    dangerouslyDisableDefaultAuthPolicy: true
+
+auth:
+  environment: development
+  providers:
+    guest:
+      dangerouslyAllowOutsideDevelopment: true
+
+dynamicPlugins:
+  rootDirectory: dynamic-plugins
+
+catalog:
+  pollingInterval: { seconds: 15 }
+  rules:
+    - allow: [Component, System, API, Resource, Location, Domain, Group, User]
+  locations:
+    # Shared Platform Catalog (Domains, Teams, Systems, OpenAPI/AsyncAPI contracts, DB Resources)
+    - type: url
+      target: http://git-server:3000/platform/architecture-catalog/raw/branch/main/org-and-domains.yaml
+    - type: url
+      target: http://git-server:3000/platform/architecture-catalog/raw/branch/main/systems.yaml
+    - type: url
+      target: http://git-server:3000/platform/architecture-catalog/raw/branch/main/apis-and-resources.yaml
+
+    # Individual Microservice Repositories hosted on Self-Hosted Git Server
+    - type: url
+      target: http://git-server:3000/commerce/order-service/raw/branch/main/catalog-info.yaml
+    - type: url
+      target: http://git-server:3000/commerce/storefront-bff/raw/branch/main/catalog-info.yaml
+    - type: url
+      target: http://git-server:3000/logistics/inventory-worker/raw/branch/main/catalog-info.yaml
+    - type: url
+      target: http://git-server:3000/logistics/shipping-notifier/raw/branch/main/catalog-info.yaml
+    - type: url
+      target: http://git-server:3000/legacy-fin/payment-adapter/raw/branch/main/catalog-info.yaml
+    - type: url
+      target: http://git-server:3000/legacy-fin/invoice-generator/raw/branch/main/catalog-info.yaml
+    - type: url
+      target: http://git-server:3000/erp/sap-erp-bridge/raw/branch/main/catalog-info.yaml
+    - type: url
+      target: http://git-server:3000/erp/tax-audit-batch/raw/branch/main/catalog-info.yaml

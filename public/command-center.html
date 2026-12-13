@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise PoC Command Center — Backstage + Git + Service Herd</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8;
+      --k8s: #3b82f6; --ocp: #ec4899; --amber: #f59e0b;
+      --green: #10b981; --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      padding: 14px 22px; background: #0b1120; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 17px; }
+    header .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .nav-links { display: flex; gap: 10px; flex-wrap: wrap; }
+    a.portal-btn {
+      text-decoration: none; font-size: 12px; font-weight: 600;
+      padding: 7px 12px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--panel); color: #93c5fd;
+    }
+    a.portal-btn:hover { border-color: #60a5fa; background: #1e3a8a; color: #fff; }
+    main { display: grid; grid-template-columns: 370px 1fr; min-height: calc(100vh - 65px); }
+    aside { border-right: 1px solid var(--border); padding: 16px; background: #131c2e; overflow-y: auto; }
+    .sec { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; font-weight: 700; }
+    .pr-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 11px; margin-bottom: 10px; cursor: pointer;
+    }
+    .pr-card.active { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+    .pr-card .slug { font-size: 11px; color: #38bdf8; font-family: monospace; display: flex; justify-content: space-between; }
+    .pr-card .title { font-size: 13px; font-weight: 600; margin: 5px 0; }
+    .pr-card .files { font-size: 11px; color: var(--muted); font-family: monospace; }
+    .herd-box {
+      margin-top: 16px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px;
+    }
+    button.btn {
+      width: 100%; padding: 8px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); color: #fff; margin-bottom: 8px;
+    }
+    button.btn-ok { background: #065f46; border-color: var(--green); }
+    button.btn-break { background: #7f1d1d; border-color: var(--red); margin-bottom: 0; }
+    .workspace { padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 15px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .card-head h2 { margin: 0; font-size: 15px; }
+    svg#graph { width: 100%; height: 345px; background: #0b1120; border-radius: 8px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    code { font-family: ui-monospace, Menlo, monospace; background: rgba(15,23,42,0.75); padding: 2px 5px; border-radius: 4px; font-size: 11px; }
+    .badge { padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; }
+    .HIGH, .CRASHED, .CASCADED_FAILURE { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid var(--red); }
+    .MEDIUM { background: rgba(245,158,11,0.2); color: #fcd34d; border: 1px solid var(--amber); }
+    .LOW, .OK { background: rgba(16,185,129,0.2); color: #6ee7b7; border: 1px solid var(--green); }
+    .alert-ocp { background: rgba(236,72,153,0.14); border: 1px solid #db2777; color: #fbcfe8; padding: 9px 12px; border-radius: 6px; font-size: 12.5px; margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Enterprise Domino Blast-Radius PoC — Command Center</h1>
+      <div class="sub">Connected live to Dockerized Backstage (:7007) + Self-Hosted Git Server (:3001) + 8-Microservice Herd (:8090)</div>
+    </div>
+    <div class="nav-links">
+      <a class="portal-btn" href="http://localhost:7007" target="_blank">Open Live Backstage (:7007) ↗</a>
+      <a class="portal-btn" href="http://localhost:7007/catalog-graph?rootEntityRefs%5B%5D=component%3Adefault%2Forder-service&maxDepth=4&unidirectional=false&mergeRelations=true&direction=LR&selectedKinds%5B%5D=component&selectedKinds%5B%5D=api&selectedKinds%5B%5D=resource&selectedRelations%5B%5D=providesApi&selectedRelations%5B%5D=apiProvidedBy&selectedRelations%5B%5D=consumesApi&selectedRelations%5B%5D=apiConsumedBy&selectedRelations%5B%5D=dependsOn&selectedRelations%5B%5D=dependencyOf" target="_blank">Backstage 4-Hop Graph ↗</a>
+      <a class="portal-btn" href="http://localhost:3001/explore/repos" target="_blank">Self-Hosted Git Repos (:3001) ↗</a>
+      <a class="portal-btn" href="http://localhost:3001/commerce/order-service/pulls/1" target="_blank">View Live PR #1 Comment ↗</a>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <h3 class="sec">Live Pull / Merge Requests in Git Server</h3>
+      <div id="pr-list">Loading live PRs from git-server...</div>
+
+      <div class="herd-box">
+        <h3 class="sec">Live Service Herd Traffic Test (:8090)</h3>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px">
+          Send a real order across all 8 microservices (`k8s-prod-01` → `ocp-legacy-prod`) before &amp; after merging `order-service` PR #1:
+        </p>
+        <button class="btn btn-ok" id="btn-healthy">1. Send Order (Current v1 Contract — Healthy)</button>
+        <button class="btn btn-break" id="btn-breaking">2. Simulate Uncoordinated PR #1 Merge (Domino Outage!)</button>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <div class="card">
+        <div class="card-head">
+          <h2>Live Backstage Stitched Topology (K8s vs. Legacy OpenShift Swimlanes)</h2>
+          <span style="font-size:12px;color:var(--muted)">Click any service node or PR to trace domino impact</span>
+        </div>
+        <svg id="graph" viewBox="0 0 920 345"></svg>
+      </div>
+
+      <div class="card" id="herd-trace-card" style="display:none">
+        <div class="card-head">
+          <h2 id="herd-trace-title">Live Service Herd Distributed Execution Trace</h2>
+          <span id="herd-trace-badge"></span>
+        </div>
+        <div id="herd-trace-summary" style="font-size:12.5px;margin-bottom:8px"></div>
+        <div id="herd-trace-table"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 id="report-title">Backstage PR Blast-Radius Analysis</h2>
+          <span id="report-risk"></span>
+        </div>
+        <div id="report-meta" style="font-size:12.5px;color:var(--muted)"></div>
+        <div id="report-alert"></div>
+        <div id="report-table"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const POS = {
+      'storefront-bff':    { x: 90,  y: 75 },
+      'order-service':     { x: 295, y: 92 },
+      'inventory-worker':  { x: 535, y: 75 },
+      'shipping-notifier': { x: 775, y: 75 },
+      'payment-adapter':   { x: 295, y: 248 },
+      'invoice-generator': { x: 90,  y: 248 },
+      'sap-erp-bridge':    { x: 535, y: 248 },
+      'tax-audit-batch':   { x: 775, y: 248 }
+    };
+
+    let entities = [], edges = [], prs = [];
+
+    async function loadLiveState() {
+      const data = await fetch('/api/live/topology').then(r => r.json());
+      entities = data.entities || [];
+      edges = data.componentEdges || [];
+      prs = data.pullRequests || [];
+
+      renderPrCards(0);
+      if (prs[0]) {
+        await selectPr(0);
+      } else {
+        renderGraph(null);
+      }
+    }
+
+    function renderPrCards(activeIdx) {
+      const el = document.getElementById('pr-list');
+      if (prs.length === 0) {
+        el.innerHTML = `<div style="font-size:12px;color:var(--muted)">Seeding PRs in git-server... refresh in 5s.</div>`;
+        return;
+      }
+      el.innerHTML = prs.map((pr, idx) => `
+        <div class="pr-card ${idx === activeIdx ? 'active' : ''}" data-idx="${idx}">
+          <div class="slug">
+            <span>${pr.projectSlug}#${pr.mrIid}</span>
+            <a href="${pr.webUrl}" target="_blank" style="color:#93c5fd">Open in Git ↗</a>
+          </div>
+          <div class="title">${pr.title}</div>
+          <div class="files">${pr.changedFiles.join(', ')}</div>
+        </div>
+      `).join('');
+      el.querySelectorAll('.pr-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+          if (e.target.tagName === 'A') return;
+          const idx = Number(card.getAttribute('data-idx'));
+          renderPrCards(idx);
+          selectPr(idx);
+        });
+      });
+    }
+
+    async function selectPr(idx) {
+      const pr = prs[idx];
+      const res = await fetch('/api/live/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectSlug: pr.projectSlug, mr: pr })
+      }).then(r => r.json());
+      renderBlastReport(res.report, pr);
+      renderGraph(res.report);
+    }
+
+    function renderBlastReport(report, pr) {
+      document.getElementById('report-title').innerHTML = pr
+        ? `PR Blast-Radius: <code>${pr.projectSlug}#${pr.mrIid}</code> (<a href="${pr.webUrl}" target="_blank" style="color:#93c5fd">view bot comment in Git ↗</a>)`
+        : `Component Blast-Radius: <code>${report.rootComponent.name}</code>`;
+      const risk = document.getElementById('report-risk');
+      risk.className = `badge ${report.riskLevel}`;
+      risk.textContent = `${report.riskLevel} RISK`;
+
+      document.getElementById('report-meta').innerHTML =
+        `<strong>System:</strong> <code>${report.rootComponent.system}</code> | <strong>Owner:</strong> <code>@${report.rootComponent.owner}</code> | <strong>Signals:</strong> ${report.riskReasons.join('; ')}`;
+
+      document.getElementById('report-alert').innerHTML = report.crossClusterImpacts.length > 0
+        ? `<div class="alert-ocp"><strong>Hybrid Cluster Boundary Alert:</strong> Changes on <code>${report.rootComponent.workload?.cluster}</code> cascade into <strong>${report.crossClusterImpacts.length}</strong> Legacy OpenShift workload(s) on <code>ocp-legacy-prod</code>!</div>`
+        : '';
+
+      if (report.impactedComponents.length === 0) {
+        document.getElementById('report-table').innerHTML = `<p style="color:#6ee7b7;font-size:12.5px">0 downstream dependencies in Backstage. Safe leaf change.</p>`;
+        return;
+      }
+      document.getElementById('report-table').innerHTML = `<table>
+        <thead><tr><th>Hop</th><th>Domino Path</th><th>System</th><th>Coupling</th><th>Cluster & Workload</th><th>Owner</th></tr></thead>
+        <tbody>${report.impactedComponents.map(c => `<tr>
+          <td><strong>Hop ${c.hop}</strong></td>
+          <td><code>${c.path.join(' → ')}</code></td>
+          <td><code>${c.system}</code></td>
+          <td><code>${c.triggerEdge.mechanism}</code> (${c.triggerEdge.viaName})</td>
+          <td><code>${c.workload?.cluster}</code> (${c.workload?.workloadKind})</td>
+          <td><code>@${c.owner}</code></td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+    }
+
+    function renderGraph(report) {
+      const svg = document.getElementById('graph');
+      const comps = entities.filter(e => e.kind === 'Component');
+      const impacted = new Map((report?.impactedComponents || []).map(c => [c.name, c]));
+      const rootName = report?.rootComponent?.name;
+      const activePairs = new Set((report?.subgraphEdges || []).map(e => `${e.fromComponentRef.split('/').pop()}->${e.toComponentRef.split('/').pop()}`));
+
+      let out = `
+        <defs>
+          <marker id="m-dim" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#475569"/></marker>
+          <marker id="m-act" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#f59e0b"/></marker>
+          <marker id="m-ocp" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#ec4899"/></marker>
+        </defs>
+        <rect x="14" y="14" width="892" height="140" rx="8" fill="rgba(59,130,246,0.06)" stroke="#1e3a8a" stroke-dasharray="4 4"/>
+        <text x="26" y="33" fill="#60a5fa" font-size="11" font-weight="700">MODERN KUBERNETES (k8s-prod-01 • Deployment)</text>
+        <rect x="14" y="174" width="892" height="156" rx="8" fill="rgba(236,72,153,0.06)" stroke="#831843" stroke-dasharray="4 4"/>
+        <text x="26" y="193" fill="#f472b6" font-size="11" font-weight="700">LEGACY OPENSHIFT (ocp-legacy-prod • DeploymentConfig / Route / Shared Oracle DB)</text>
+      `;
+
+      const drawn = new Set();
+      for (const e of edges) {
+        const a = e.fromComponentRef.split('/').pop(), b = e.toComponentRef.split('/').pop();
+        const key = `${a}->${b}`;
+        if (drawn.has(key) || !POS[a] || !POS[b]) continue;
+        drawn.add(key);
+        const hi = activePairs.has(key) && (a === rootName || impacted.has(a));
+        const stroke = hi ? (e.crossesCluster ? '#ec4899' : '#f59e0b') : '#334155';
+        const marker = hi ? (e.crossesCluster ? 'url(#m-ocp)' : 'url(#m-act)') : 'url(#m-dim)';
+        const dx = POS[b].x - POS[a].x, dy = POS[b].y - POS[a].y, len = Math.hypot(dx, dy) || 1;
+        out += `<line x1="${POS[a].x + (dx/len)*66}" y1="${POS[a].y + (dy/len)*25}" x2="${POS[b].x - (dx/len)*70}" y2="${POS[b].y - (dy/len)*27}"
+          stroke="${stroke}" stroke-width="${hi ? 2.6 : 1.3}" stroke-dasharray="${e.crossesCluster ? '6 4' : ''}" marker-end="${marker}"/>`;
+      }
+
+      for (const c of comps) {
+        const name = c.metadata.name, p = POS[name];
+        if (!p) continue;
+        const imp = impacted.get(name), isOcp = c.workload?.cluster?.includes('ocp');
+        let fill = '#1e293b', stroke = isOcp ? '#9d174d' : '#1d4ed8', sw = 1.5, sub = c.workload?.workloadKind || 'Service';
+        if (name === rootName) { fill = '#451a03'; stroke = '#f59e0b'; sw = 3; sub = 'PR TARGET'; }
+        else if (imp) { fill = isOcp ? '#500724' : '#172554'; stroke = isOcp ? '#f472b6' : '#60a5fa'; sw = 2.4; sub = `IMPACTED • HOP ${imp.hop}`; }
+        out += `<g class="node" data-name="${name}" style="cursor:pointer">
+          <rect x="${p.x - 66}" y="${p.y - 24}" width="132" height="48" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <text x="${p.x}" y="${p.y - 4}" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${name}</text>
+          <text x="${p.x}" y="${p.y + 13}" text-anchor="middle" fill="#cbd5e1" font-size="9.5">${sub}</text>
+        </g>`;
+      }
+      svg.innerHTML = out;
+      svg.querySelectorAll('.node').forEach(g => {
+        g.addEventListener('click', async () => {
+          renderPrCards(-1);
+          const componentName = g.getAttribute('data-name');
+          const res = await fetch('/api/live/analyze', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ componentName })
+          }).then(r => r.json());
+          renderBlastReport(res.report, null);
+          renderGraph(res.report);
+        });
+      });
+    }
+
+    async function triggerHerd(simulateBreakingChange) {
+      const data = await fetch('/api/live/herd-order', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ simulateBreakingChange })
+      }).then(r => r.json());
+
+      const card = document.getElementById('herd-trace-card');
+      card.style.display = 'block';
+      const badge = document.getElementById('herd-trace-badge');
+      badge.className = `badge ${data.overallStatus === 'HEALTHY_FLOW' ? 'LOW' : 'HIGH'}`;
+      badge.textContent = data.overallStatus;
+      document.getElementById('herd-trace-summary').textContent = data.summary;
+      document.getElementById('herd-trace-table').innerHTML = `<table>
+        <thead><tr><th>Hop</th><th>Microservice</th><th>Cluster</th><th>Status</th><th>Runtime Trace Detail</th></tr></thead>
+        <tbody>${data.trace.map(t => `<tr>
+          <td>Hop ${t.hop}</td>
+          <td><code>${t.service}</code></td>
+          <td><code>${t.cluster}</code> (${t.workloadKind})</td>
+          <td><span class="badge ${t.status}">${t.status} (${t.httpCode})</span></td>
+          <td>${t.detail}</td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+    }
+
+    document.getElementById('btn-healthy').addEventListener('click', () => triggerHerd(false));
+    document.getElementById('btn-breaking').addEventListener('click', () => triggerHerd(true));
+    loadLiveState();
+  </script>
+</body>
+</html>

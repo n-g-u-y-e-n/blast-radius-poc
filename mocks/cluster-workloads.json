@@ -1,0 +1,66 @@
+{
+  "order-service": {
+    "cluster": "k8s-prod-01",
+    "orchestrator": "Kubernetes 1.31",
+    "namespace": "commerce-prod",
+    "workloadKind": "Deployment",
+    "endpoint": "order-service.commerce-prod.svc.cluster.local:8080",
+    "replicas": { "ready": 4, "desired": 4 }
+  },
+  "storefront-bff": {
+    "cluster": "k8s-prod-01",
+    "orchestrator": "Kubernetes 1.31",
+    "namespace": "web-edge",
+    "workloadKind": "Deployment",
+    "endpoint": "https://shop.company.internal (Ingress)",
+    "replicas": { "ready": 6, "desired": 6 }
+  },
+  "inventory-worker": {
+    "cluster": "k8s-prod-01",
+    "orchestrator": "Kubernetes 1.31",
+    "namespace": "logistics-prod",
+    "workloadKind": "Deployment",
+    "endpoint": "kafka-consumer://logistics-inventory-cg",
+    "replicas": { "ready": 3, "desired": 3 }
+  },
+  "shipping-notifier": {
+    "cluster": "k8s-prod-01",
+    "orchestrator": "Kubernetes 1.31",
+    "namespace": "logistics-prod",
+    "workloadKind": "Deployment",
+    "endpoint": "kafka-consumer://shipping-notifier-cg",
+    "replicas": { "ready": 2, "desired": 2 }
+  },
+  "payment-adapter": {
+    "cluster": "ocp-legacy-prod",
+    "orchestrator": "OpenShift 4.10 (Legacy)",
+    "namespace": "fin-billing-ocp",
+    "workloadKind": "DeploymentConfig",
+    "endpoint": "https://payment-adapter-fin-billing.apps.ocp-legacy.internal (OpenShift Route)",
+    "replicas": { "ready": 2, "desired": 2 }
+  },
+  "invoice-generator": {
+    "cluster": "ocp-legacy-prod",
+    "orchestrator": "OpenShift 4.10 (Legacy)",
+    "namespace": "fin-billing-ocp",
+    "workloadKind": "DeploymentConfig",
+    "endpoint": "kafka-consumer://ocp-invoice-gen-cg",
+    "replicas": { "ready": 2, "desired": 2 }
+  },
+  "sap-erp-bridge": {
+    "cluster": "ocp-legacy-prod",
+    "orchestrator": "OpenShift 3.11 (Legacy)",
+    "namespace": "erp-integration",
+    "workloadKind": "DeploymentConfig",
+    "endpoint": "https://sap-bridge-erp.apps.ocp-legacy.internal (OpenShift Route)",
+    "replicas": { "ready": 1, "desired": 1 }
+  },
+  "tax-audit-batch": {
+    "cluster": "ocp-legacy-prod",
+    "orchestrator": "OpenShift 3.11 (Legacy)",
+    "namespace": "erp-integration",
+    "workloadKind": "CronJob (apps.openshift.io)",
+    "endpoint": "schedule://0 2 * * *",
+    "replicas": { "ready": 1, "desired": 1 }
+  }
+}

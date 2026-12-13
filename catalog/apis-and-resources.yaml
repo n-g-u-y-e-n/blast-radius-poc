@@ -1,0 +1,56 @@
+# First-class APIs (REST OpenAPI + Kafka AsyncAPI) & Shared Infrastructure Resources
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: order-rest-api
+  description: Synchronous REST API for creating and querying customer orders
+spec:
+  type: openapi
+  lifecycle: production
+  owner: team-checkout
+  system: checkout-system
+  definition: '{"openapi":"3.0.3","info":{"title":"Order Service REST API","version":"1.4.0"},"paths":{"/v1/orders":{"post":{"summary":"Create customer order","responses":{"201":{"description":"Order created"}}}}}}'
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: order-events-asyncapi
+  description: Kafka topic (commerce.orders.v1) emitting OrderCreated and OrderCancelled events
+spec:
+  type: asyncapi
+  lifecycle: production
+  owner: team-checkout
+  system: checkout-system
+  definition: '{"asyncapi":"2.6.0","info":{"title":"Order Lifecycle Kafka Events","version":"1.2.0"},"channels":{"commerce.orders.v1":{"subscribe":{"message":{"name":"OrderCreated","payload":{"type":"object","properties":{"orderId":{"type":"string"},"totalAmount":{"type":"number"}}}}}}}}'
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: inventory-events-asyncapi
+  description: Kafka topic (logistics.inventory.v1) emitting StockReserved events
+spec:
+  type: asyncapi
+  lifecycle: production
+  owner: team-supply
+  system: logistics-system
+  definition: '{"asyncapi":"2.6.0","info":{"title":"Warehouse Inventory Kafka Events","version":"1.0.0"},"channels":{"logistics.inventory.v1":{"subscribe":{"message":{"name":"StockReserved","payload":{"type":"object","properties":{"orderId":{"type":"string"},"warehouseId":{"type":"string"}}}}}}}}'
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: orders-postgres-db
+  description: Dedicated PostgreSQL 16 database for order-service
+spec:
+  type: database
+  owner: team-checkout
+  system: checkout-system
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: shared-billing-oracle-db
+  description: Legacy shared Oracle schema accessed by both payment-adapter and invoice-generator
+spec:
+  type: database
+  owner: team-billing
+  system: billing-system

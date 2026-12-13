@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backstage Service Graph & GitLab MR Blast-Radius PoC</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --k8s: #3b82f6;
+      --k8s-bg: rgba(59, 130, 246, 0.14);
+      --ocp: #ec4899;
+      --ocp-bg: rgba(236, 72, 153, 0.14);
+      --amber: #f59e0b;
+      --high: #ef4444;
+      --med: #f59e0b;
+      --low: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0b1120;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    header .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .legend { display: flex; gap: 14px; font-size: 12px; align-items: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--panel);
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    main {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: calc(100vh - 69px);
+    }
+    aside {
+      border-right: 1px solid var(--border);
+      padding: 18px;
+      background: #131c2e;
+      overflow-y: auto;
+    }
+    .section-title {
+      font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin: 0 0 10px 0; font-weight: 600;
+    }
+    .mr-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.1s;
+    }
+    .mr-card:hover { border-color: #64748b; }
+    .mr-card.active { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+    .mr-card .slug { font-size: 11px; color: #38bdf8; font-family: monospace; }
+    .mr-card .title { font-size: 13px; font-weight: 600; margin: 4px 0 6px; }
+    .mr-card .files { font-size: 11px; color: var(--muted); font-family: monospace; }
+    .custom-box {
+      margin-top: 18px; padding: 12px; border-radius: 8px;
+      background: var(--panel); border: 1px solid var(--border);
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    select, textarea, button {
+      width: 100%; border-radius: 6px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); padding: 8px; font-size: 12px;
+      margin-bottom: 10px; font-family: inherit;
+    }
+    textarea { font-family: monospace; resize: vertical; min-height: 62px; }
+    button.primary {
+      background: #2563eb; border-color: #3b82f6; font-weight: 600;
+      cursor: pointer; margin-bottom: 0;
+    }
+    button.primary:hover { background: #1d4ed8; }
+    .workspace {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+    }
+    .graph-card, .report-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px;
+    }
+    .card-header h2 { margin: 0; font-size: 15px; }
+    .risk-badge {
+      padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700;
+    }
+    .risk-HIGH { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid var(--high); }
+    .risk-MEDIUM { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid var(--med); }
+    .risk-LOW { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid var(--low); }
+    svg#graph {
+      width: 100%; height: 370px; background: #0b1120;
+      border-radius: 8px; border: 1px solid var(--border);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(15, 23, 42, 0.7); padding: 2px 5px; border-radius: 4px; font-size: 11.5px;
+    }
+    .cluster-tag {
+      padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600;
+    }
+    .cluster-k8s { background: var(--k8s-bg); color: #93c5fd; border: 1px solid #2563eb; }
+    .cluster-ocp { background: var(--ocp-bg); color: #f9a8d4; border: 1px solid #db2777; }
+    .alert-banner {
+      background: rgba(236, 72, 153, 0.14);
+      border: 1px solid #db2777;
+      color: #fbcfe8;
+      padding: 10px 12px;
+      border-radius: 7px;
+      font-size: 13px;
+      margin: 10px 0;
+    }
+    pre.md-preview {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12px;
+      overflow-x: auto;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Backstage Service Graph &amp; Self-Hosted GitLab MR Blast-Radius PoC</h1>
+      <div class="sub">In-Memory SQLite Catalog + Multi-Cluster Kubernetes &amp; Legacy OpenShift Workload Stitcher</div>
+    </div>
+    <div class="legend">
+      <span class="pill"><span class="dot" style="background:#f59e0b"></span> MR Target</span>
+      <span class="pill"><span class="dot" style="background:#3b82f6"></span> K8s Cluster (k8s-prod-01)</span>
+      <span class="pill"><span class="dot" style="background:#ec4899"></span> Legacy OpenShift (ocp-legacy-prod)</span>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <h3 class="section-title">Self-Hosted GitLab Merge Requests</h3>
+      <div id="mr-list"></div>
+
+      <div class="custom-box">
+        <h3 class="section-title">Simulate Custom GitLab MR</h3>
+        <label for="custom-slug">GitLab Repository (`gitlab.com/project-slug`)</label>
+        <select id="custom-slug"></select>
+        <label for="custom-files">Changed Files in `git diff` (one per line)</label>
+        <textarea id="custom-files">api/openapi.yaml&#10;src/service.ts</textarea>
+        <button class="primary" id="run-custom-btn">Run CI Blast-Radius Check</button>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <div class="graph-card">
+        <div class="card-header">
+          <h2 id="graph-title">Hybrid Cluster Service Dependency &amp; Domino Topology</h2>
+          <span style="font-size:12px;color:var(--muted)">Click any service node to inspect its blast radius</span>
+        </div>
+        <svg id="graph" viewBox="0 0 920 360"></svg>
+      </div>
+
+      <div class="report-card" id="report-panel">
+        <div class="card-header">
+          <h2 id="report-heading">Select a Merge Request to run Backstage Blast-Radius Analysis</h2>
+          <span id="risk-pill"></span>
+        </div>
+        <div id="report-summary" style="font-size:13px;color:var(--muted)"></div>
+        <div id="cross-cluster-alert"></div>
+        <div id="impact-table-wrap"></div>
+        <details style="margin-top:14px" open>
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#93c5fd">
+            Generated Sticky Comment Posted to Self-Hosted GitLab MR (Markdown + Sliced Mermaid)
+          </summary>
+          <pre class="md-preview" id="markdown-box"></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const NODE_POSITIONS = {
+      'storefront-bff':    { x: 90,  y: 75 },
+      'order-service':     { x: 295, y: 95 },
+      'inventory-worker':  { x: 535, y: 75 },
+      'shipping-notifier': { x: 775, y: 75 },
+      'payment-adapter':   { x: 295, y: 255 },
+      'invoice-generator': { x: 90,  y: 255 },
+      'sap-erp-bridge':    { x: 535, y: 255 },
+      'tax-audit-batch':   { x: 775, y: 255 }
+    };
+
+    let catalogItems = [];
+    let componentEdges = [];
+    let gitlabMrs = [];
+    let activeReport = null;
+
+    async function boot() {
+      const [catRes, mrRes] = await Promise.all([
+        fetch('/api/catalog/entities').then(r => r.json()),
+        fetch('/api/gitlab/mrs').then(r => r.json())
+      ]);
+      catalogItems = catRes.items;
+      componentEdges = catRes.componentEdges;
+      gitlabMrs = mrRes.items;
+
+      populateCustomDropdown();
+      renderMrList(gitlabMrs[0]?.mrIid);
+      if (gitlabMrs[0]) {
+        await runMrAnalysis(gitlabMrs[0].mrIid);
+      }
+    }
+
+    function populateCustomDropdown() {
+      const sel = document.getElementById('custom-slug');
+      const comps = catalogItems.filter(e => e.kind === 'Component');
+      sel.innerHTML = comps.map(c => {
+        const slug = c.metadata.annotations?.['gitlab.com/project-slug'] || '';
+        return `<option value="${slug}">${slug} (${c.metadata.name})</option>`;
+      }).join('');
+    }
+
+    function renderMrList(activeIid) {
+      const wrap = document.getElementById('mr-list');
+      wrap.innerHTML = gitlabMrs.map(mr => `
+        <div class="mr-card ${mr.mrIid === activeIid ? 'active' : ''}" data-iid="${mr.mrIid}">
+          <div class="slug">!${mr.mrIid} • ${mr.projectSlug}</div>
+          <div class="title">${mr.title}</div>
+          <div class="files">${mr.changedFiles.join(', ')}</div>
+        </div>
+      `).join('');
+
+      wrap.querySelectorAll('.mr-card').forEach(el => {
+        el.addEventListener('click', () => {
+          const iid = Number(el.getAttribute('data-iid'));
+          renderMrList(iid);
+          runMrAnalysis(iid);
+        });
+      });
+    }
+
+    async function runMrAnalysis(mrIid) {
+      const res = await fetch(`/api/gitlab/mrs/${mrIid}/analyze`, { method: 'POST' }).then(r => r.json());
+      activeReport = res.report;
+      renderReport(activeReport);
+      renderGraph(activeReport);
+    }
+
+    document.getElementById('run-custom-btn').addEventListener('click', async () => {
+      const projectSlug = document.getElementById('custom-slug').value;
+      const changedFiles = document.getElementById('custom-files').value.split('\n').map(s => s.trim()).filter(Boolean);
+      renderMrList(-1);
+      const res = await fetch('/api/gitlab/simulate-custom', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectSlug, changedFiles, title: `Simulated MR on ${projectSlug}` })
+      }).then(r => r.json());
+      activeReport = res.report;
+      renderReport(activeReport);
+      renderGraph(activeReport);
+    });
+
+    function renderReport(report) {
+      const mrLabel = report.mr ? `GitLab MR !${report.mr.mrIid} → ${report.rootComponent.name}` : report.rootComponent.name;
+      document.getElementById('report-heading').textContent = `Blast-Radius Report: ${mrLabel}`;
+
+      const riskPill = document.getElementById('risk-pill');
+      riskPill.className = `risk-badge risk-${report.riskLevel}`;
+      riskPill.textContent = `${report.riskLevel} RISK`;
+
+      const wl = report.rootComponent.workload;
+      document.getElementById('report-summary').innerHTML = `
+        <strong>System:</strong> <code>${report.rootComponent.system}</code> &nbsp;|&nbsp;
+        <strong>Owner:</strong> <code>@${report.rootComponent.owner}</code> &nbsp;|&nbsp;
+        <strong>Cluster:</strong> <code>${wl ? wl.cluster + ' (' + wl.workloadKind + ')' : 'N/A'}</code><br/>
+        <strong>Signals:</strong> ${report.riskReasons.join('; ')}
+      `;
+
+      const alertBox = document.getElementById('cross-cluster-alert');
+      if (report.crossClusterImpacts.length > 0) {
+        alertBox.innerHTML = `<div class="alert-banner">
+          <strong>Hybrid K8s ↔ Legacy OpenShift Domino Alert:</strong>
+          This MR impacts <strong>${report.crossClusterImpacts.length}</strong> component(s) running across cluster boundary on
+          <strong>${[...new Set(report.crossClusterImpacts.map(c => c.workload?.cluster))].join(', ')}</strong>!
+        </div>`;
+      } else {
+        alertBox.innerHTML = '';
+      }
+
+      const tableWrap = document.getElementById('impact-table-wrap');
+      if (report.impactedComponents.length === 0) {
+        tableWrap.innerHTML = `<p style="color:#6ee7b7;font-size:13px;margin-top:12px">
+          0 downstream components depend on <code>${report.rootComponent.name}</code>. Safe leaf change.
+        </p>`;
+      } else {
+        const rows = report.impactedComponents.map(c => {
+          const isOcp = c.workload?.cluster.includes('ocp');
+          const clusterBadge = c.workload
+            ? `<span class="cluster-tag ${isOcp ? 'cluster-ocp' : 'cluster-k8s'}">${c.workload.cluster} • ${c.workload.workloadKind}</span>`
+            : 'N/A';
+          return `<tr>
+            <td><strong>Hop ${c.hop}</strong></td>
+            <td><code>${c.path.join(' → ')}</code></td>
+            <td><code>${c.system}</code></td>
+            <td><code>${c.triggerEdge.mechanism}</code> (${c.triggerEdge.viaName})</td>
+            <td>${clusterBadge}</td>
+            <td><code>@${c.owner}</code></td>
+          </tr>`;
+        }).join('');
+        tableWrap.innerHTML = `<table>
+          <thead><tr><th>Hop</th><th>Domino Path</th><th>System</th><th>Coupling</th><th>Cluster Workload</th><th>Owner</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+      }
+
+      document.getElementById('markdown-box').textContent = report.gitlabMarkdownComment;
+    }
+
+    function renderGraph(report) {
+      const svg = document.getElementById('graph');
+      const components = catalogItems.filter(e => e.kind === 'Component');
+      const impactedMap = new Map((report?.impactedComponents || []).map(c => [c.name, c]));
+      const rootName = report?.rootComponent?.name;
+      const activeSubgraphKeys = new Set(
+        (report?.subgraphEdges || []).map(e => `${e.fromComponentRef.split('/').pop()}->${e.toComponentRef.split('/').pop()}`)
+      );
+
+      let html = `
+        <defs>
+          <marker id="arrow-muted" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="#475569" />
+          </marker>
+          <marker id="arrow-active" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="#f59e0b" />
+          </marker>
+          <marker id="arrow-cross" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="#ec4899" />
+          </marker>
+        </defs>
+        <!-- Cluster Swimlanes -->
+        <rect x="16" y="16" width="888" height="145" rx="8" fill="rgba(59,130,246,0.06)" stroke="#1e3a8a" stroke-dasharray="4 4"/>
+        <text x="28" y="36" fill="#60a5fa" font-size="11" font-weight="700">MODERN KUBERNETES CLUSTER (k8s-prod-01 • Deployment / Ingress)</text>
+        <rect x="16" y="182" width="888" height="162" rx="8" fill="rgba(236,72,153,0.06)" stroke="#831843" stroke-dasharray="4 4"/>
+        <text x="28" y="202" fill="#f472b6" font-size="11" font-weight="700">LEGACY OPENSHIFT CLUSTER (ocp-legacy-prod • DeploymentConfig / Route / Shared Oracle DB)</text>
+      `;
+
+      // Draw impact direction arrows (Provider -> Consumer / Dependent)
+      const drawnPairs = new Set();
+      for (const edge of componentEdges) {
+        const from = edge.fromComponentRef.split('/').pop();
+        const to = edge.toComponentRef.split('/').pop();
+        const pairKey = `${from}->${to}`;
+        if (drawnPairs.has(pairKey)) continue;
+        drawnPairs.add(pairKey);
+
+        const p1 = NODE_POSITIONS[from];
+        const p2 = NODE_POSITIONS[to];
+        if (!p1 || !p2) continue;
+
+        const isHighlighted = activeSubgraphKeys.has(pairKey) && (from === rootName || impactedMap.has(from));
+        const stroke = isHighlighted ? (edge.crossesCluster ? '#ec4899' : '#f59e0b') : '#334155';
+        const width = isHighlighted ? 2.6 : 1.3;
+        const dash = edge.crossesCluster ? '6 4' : '';
+        const marker = isHighlighted ? (edge.crossesCluster ? 'url(#arrow-cross)' : 'url(#arrow-active)') : 'url(#arrow-muted)';
+
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const startX = p1.x + (dx / len) * 68;
+        const startY = p1.y + (dy / len) * 26;
+        const endX = p2.x - (dx / len) * 72;
+        const endY = p2.y - (dy / len) * 28;
+
+        html += `<line x1="${startX}" y1="${startY}" x2="${endX}" y2="${endY}"
+          stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}" marker-end="${marker}" />`;
+      }
+
+      // Draw service nodes
+      for (const comp of components) {
+        const name = comp.metadata.name;
+        const pos = NODE_POSITIONS[name];
+        if (!pos) continue;
+        const isRoot = name === rootName;
+        const impact = impactedMap.get(name);
+        const isOcp = comp.workload?.cluster.includes('ocp');
+
+        let fill = '#1e293b';
+        let stroke = isOcp ? '#9d174d' : '#1d4ed8';
+        let strokeWidth = 1.5;
+        let badge = comp.workload?.workloadKind || 'Service';
+
+        if (isRoot) {
+          fill = '#451a03';
+          stroke = '#f59e0b';
+          strokeWidth = 3;
+          badge = 'MR TARGET';
+        } else if (impact) {
+          fill = isOcp ? '#500724' : '#172554';
+          stroke = isOcp ? '#f472b6' : '#60a5fa';
+          strokeWidth = 2.5;
+          badge = `IMPACTED • HOP ${impact.hop}`;
+        }
+
+        html += `
+          <g class="svc-node" data-name="${name}" style="cursor:pointer">
+            <rect x="${pos.x - 68}" y="${pos.y - 26}" width="136" height="52" rx="8"
+              fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" />
+            <text x="${pos.x}" y="${pos.y - 4}" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">${name}</text>
+            <text x="${pos.x}" y="${pos.y + 14}" text-anchor="middle" fill="#cbd5e1" font-size="10">${badge}</text>
+          </g>
+        `;
+      }
+
+      svg.innerHTML = html;
+      svg.querySelectorAll('.svc-node').forEach(node => {
+        node.addEventListener('click', async () => {
+          const compName = node.getAttribute('data-name');
+          renderMrList(-1);
+          const reportData = await fetch(`/api/blast-radius/${compName}`).then(r => r.json());
+          activeReport = reportData;
+          renderReport(activeReport);
+          renderGraph(activeReport);
+        });
+      });
+    }
+
+    boot();
+  </script>
+</body>
+</html>

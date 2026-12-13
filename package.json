@@ -1,0 +1,12 @@
+{
+  "name": "backstage-service-graph-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency PoC: Backstage Service Graph + Multi-Cluster K8s/Legacy OpenShift + Self-Hosted GitLab MR Blast-Radius Bot (In-Memory SQLite)",
+  "scripts": {
+    "demo": "node src/cli-demo.ts",
+    "serve": "node src/server.ts",
+    "test": "node --test test/poc.test.ts"
+  }
+}

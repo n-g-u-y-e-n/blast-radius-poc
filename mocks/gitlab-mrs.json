@@ -1,0 +1,43 @@
+[
+  {
+    "mrIid": 142,
+    "projectSlug": "commerce/order-service",
+    "title": "feat(orders): split totalAmount into subtotal + taxBreakdown in REST & Kafka events",
+    "author": "alex.newjoiner",
+    "sourceBranch": "feat/tax-breakdown-payload",
+    "targetBranch": "main",
+    "webUrl": "https://gitlab.company.internal/commerce/order-service/-/merge_requests/142",
+    "changedFiles": [
+      "api/openapi.yaml",
+      "events/order-created.asyncapi.yaml",
+      "src/orders/OrderController.ts",
+      "src/orders/OrderEventPublisher.ts"
+    ]
+  },
+  {
+    "mrIid": 89,
+    "projectSlug": "legacy-fin/payment-adapter",
+    "title": "refactor(db): rename SETTLEMENT_REF column on shared Oracle billing table",
+    "author": "sam.dev",
+    "sourceBranch": "refactor/settlement-column-rename",
+    "targetBranch": "main",
+    "webUrl": "https://gitlab.company.internal/legacy-fin/payment-adapter/-/merge_requests/89",
+    "changedFiles": [
+      "db/migration/V18__rename_settlement_ref.sql",
+      "src/repository/SettlementDao.java"
+    ]
+  },
+  {
+    "mrIid": 305,
+    "projectSlug": "commerce/storefront-bff",
+    "title": "fix(checkout-ui): adjust promo banner padding on mobile Safari",
+    "author": "alex.newjoiner",
+    "sourceBranch": "fix/promo-banner-padding",
+    "targetBranch": "main",
+    "webUrl": "https://gitlab.company.internal/commerce/storefront-bff/-/merge_requests/305",
+    "changedFiles": [
+      "src/components/PromoBanner.tsx",
+      "src/styles/checkout.css"
+    ]
+  }
+]
